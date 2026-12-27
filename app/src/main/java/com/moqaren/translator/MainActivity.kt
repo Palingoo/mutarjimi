@@ -185,10 +185,15 @@ fun SpellTab(initialText: String) {
 
 @Composable
 fun ImproveTab(initialText: String) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val model = remember { LocalModel(ctx) }
     var input by remember { mutableStateOf(initialText) }
     var output by remember { mutableStateOf("") }
-    val busy = false
-    val ctx = LocalContext.current
+    var busy by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(model.isReady()) }
+    var progress by remember { mutableStateOf(-1) }
+    var downloadError by remember { mutableStateOf("") }
 
     OutlinedTextField(
         value = input, onValueChange = { input = it },
@@ -196,11 +201,44 @@ fun ImproveTab(initialText: String) {
         placeholder = { Text("اكتب الجملة اللي تبغى تحسّنها…", color = Color(0xFF64748B)) },
         colors = fieldColors()
     )
-    Row {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = {
-            output = Improver.improve(input, if (input.count { it in '\u0600'..'\u06FF' } > input.length / 4) "ar" else "en")
-        }, enabled = input.isNotBlank() && !busy) { Text("تحسين") }
+            scope.launch {
+                busy = true
+                val isAr = input.count { it in '\u0600'..'\u06FF' } > input.length / 4
+                output = if (ready) {
+                    try { model.improve(input, isAr) } catch (e: Exception) { Improver.improve(input, if (isAr) "ar" else "en") }
+                } else Improver.improve(input, if (isAr) "ar" else "en")
+                busy = false
+            }
+        }, enabled = input.isNotBlank() && !busy) { Text(if (ready) "تحسين بالنموذج" else "تحسين") }
     }
+
+    if (!ready) {
+        Spacer(Modifier.height(6.dp))
+        Text("نموذج التحسين المحلي (Qwen2.5 0.5B، ~٧٠٠ ميجا) ينزل مرة وحدة ويشتغل بعدها بدون نت", color = Color(0xFF94A3B8), fontSize = 12.sp)
+        if (progress >= 0) {
+            LinearProgressIndicator(progress = progress / 100f, modifier = Modifier.fillMaxWidth(), color = Color(0xFF22D3EE))
+            Text("تنزيل: $progress%", color = Color(0xFF94A3B8), fontSize = 12.sp)
+        }
+        if (downloadError.isNotEmpty()) Text(downloadError, color = Color(0xFFF87171), fontSize = 12.sp)
+        TextButton(onClick = {
+            scope.launch {
+                downloadError = ""
+                progress = 0
+                try {
+                    model.download { progress = it }
+                    ready = model.isReady()
+                } catch (e: Exception) {
+                    downloadError = "تعذّر التنزيل — تأكد من الاتصال وجرّب مرة ثانية"
+                    progress = -1
+                }
+            }
+        }, enabled = progress < 0) { Text("تحميل النموذج") }
+    }
+
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF22D3EE))
+
     OutlinedTextField(
         value = output, onValueChange = {},
         modifier = Modifier.fillMaxWidth().height(140.dp),
