@@ -191,57 +191,37 @@ fun ImproveTab(initialText: String) {
     var input by remember { mutableStateOf(initialText) }
     var output by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var ready by remember { mutableStateOf(model.isReady()) }
+    var selected by remember { mutableStateOf(model.selectedId()) }
+    var versions by remember { mutableStateOf(MODELS.associate { it.id to model.isReady(it.id) }) }
     var progress by remember { mutableStateOf(-1) }
-    var downloadError by remember { mutableStateOf("") }
+    var progressId by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf(model.token()) }
+    var showToken by remember { mutableStateOf(false) }
+    val ready = versions[selected] == true
 
     OutlinedTextField(
         value = input, onValueChange = { input = it },
-        modifier = Modifier.fillMaxWidth().height(140.dp),
+        modifier = Modifier.fillMaxWidth().height(130.dp),
         placeholder = { Text("اكتب الجملة اللي تبغى تحسّنها…", color = Color(0xFF64748B)) },
         colors = fieldColors()
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = {
-            scope.launch {
-                busy = true
-                val isAr = input.count { it in '\u0600'..'\u06FF' } > input.length / 4
-                output = if (ready) {
-                    try { model.improve(input, isAr) } catch (e: Exception) { Improver.improve(input, if (isAr) "ar" else "en") }
-                } else Improver.improve(input, if (isAr) "ar" else "en")
-                busy = false
-            }
-        }, enabled = input.isNotBlank() && !busy) { Text(if (ready) "تحسين بالنموذج" else "تحسين") }
-    }
-
-    if (!ready) {
-        Spacer(Modifier.height(6.dp))
-        Text("نموذج التحسين المحلي (Qwen2.5 0.5B، ~٧٠٠ ميجا) ينزل مرة وحدة ويشتغل بعدها بدون نت", color = Color(0xFF94A3B8), fontSize = 12.sp)
-        if (progress >= 0) {
-            LinearProgressIndicator(progress = progress / 100f, modifier = Modifier.fillMaxWidth(), color = Color(0xFF22D3EE))
-            Text("تنزيل: $progress%", color = Color(0xFF94A3B8), fontSize = 12.sp)
+    Button(onClick = {
+        scope.launch {
+            busy = true
+            val isAr = input.count { it in '\u0600'..'\u06FF' } > input.length / 4
+            output = if (ready) {
+                try { model.improve(input, isAr, selected) } catch (e: Exception) { Improver.improve(input, if (isAr) "ar" else "en") }
+            } else Improver.improve(input, if (isAr) "ar" else "en")
+            busy = false
         }
-        if (downloadError.isNotEmpty()) Text(downloadError, color = Color(0xFFF87171), fontSize = 12.sp)
-        TextButton(onClick = {
-            scope.launch {
-                downloadError = ""
-                progress = 0
-                try {
-                    model.download { progress = it }
-                    ready = model.isReady()
-                } catch (e: Exception) {
-                    downloadError = "تعذّر التنزيل — تأكد من الاتصال وجرّب مرة ثانية"
-                    progress = -1
-                }
-            }
-        }, enabled = progress < 0) { Text("تحميل النموذج") }
-    }
+    }, enabled = input.isNotBlank() && !busy) { Text(if (ready) "تحسين بالنموذج" else "تحسين (قواعد)") }
 
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF22D3EE))
 
     OutlinedTextField(
         value = output, onValueChange = {},
-        modifier = Modifier.fillMaxWidth().height(140.dp),
+        modifier = Modifier.fillMaxWidth().height(130.dp),
         readOnly = true,
         placeholder = { Text("النسخة المحسّنة…", color = Color(0xFF64748B)) },
         colors = fieldColors()
@@ -250,6 +230,58 @@ fun ImproveTab(initialText: String) {
         IconButton(onClick = { copyToClipboard(ctx, output) }) { Icon(Icons.Filled.ContentCopy, "نسخ", tint = Color(0xFFA78BFA)) }
         IconButton(onClick = { shareText(ctx, output) }) { Icon(Icons.Filled.Share, "مشاركة", tint = Color(0xFFA78BFA)) }
     }
+
+    Spacer(Modifier.height(8.dp))
+    Text("نماذج التحسين المحلية", color = Color(0xFF67E8F9), fontWeight = FontWeight.Bold)
+    MODELS.forEach { spec ->
+        val isReady = versions[spec.id] == true
+        val isSel = selected == spec.id
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111A2E))) {
+            Column(Modifier.padding(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(spec.label, color = Color(0xFFE2E8F0), modifier = Modifier.weight(1f))
+                    Text(spec.sizeText, color = Color(0xFF94A3B8), fontSize = 12.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isReady) {
+                        Text(if (isSel) "المختار ✓" else "جاهز", color = if (isSel) Color(0xFF34D399) else Color(0xFF94A3B8), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        if (!isSel) TextButton(onClick = { selected = spec.id; model.select(spec.id) }) { Text("اختيار") }
+                        TextButton(onClick = { model.delete(spec.id); versions = MODELS.associate { it.id to model.isReady(it.id) } }) { Text("حذف", color = Color(0xFFF87171)) }
+                    } else {
+                        Text("غير منزّل", color = Color(0xFF94A3B8), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            scope.launch {
+                                err = ""
+                                if (spec.needsToken) model.saveToken(token)
+                                progressId = spec.id
+                                progress = 0
+                                try {
+                                    model.download(spec, token) { progress = it }
+                                    versions = MODELS.associate { it.id to model.isReady(it.id) }
+                                } catch (e: Exception) {
+                                    err = "تعذّر تنزيل ${spec.label} — تأكد من الاتصال" + (if (spec.needsToken) " والتوكن" else "")
+                                }
+                                progress = -1
+                                progressId = ""
+                            }
+                        }, enabled = progress < 0) { Text("تحميل") }
+                    }
+                }
+                if (spec.needsToken && !isReady) {
+                    if (showToken) {
+                        OutlinedTextField(value = token, onValueChange = { token = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("توكن Hugging Face (hf_…)", color = Color(0xFF64748B)) }, colors = fieldColors(), singleLine = true)
+                    } else {
+                        TextButton(onClick = { showToken = true }) { Text("إدخال توكن Hugging Face", color = Color(0xFFA78BFA), fontSize = 12.sp) }
+                    }
+                }
+                if (progressId == spec.id && progress >= 0) {
+                    LinearProgressIndicator(progress = progress / 100f, modifier = Modifier.fillMaxWidth(), color = Color(0xFF22D3EE))
+                    Text("تنزيل: $progress%", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                }
+            }
+        }
+    }
+    if (err.isNotEmpty()) Text(err, color = Color(0xFFF87171), fontSize = 12.sp)
 }
 
 fun copyToClipboard(ctx: Context, text: String) {
