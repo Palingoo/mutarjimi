@@ -34,8 +34,8 @@ object SpellChecker {
                         cont.resume(emptyList())
                     }
                 }
-                val session: SpellCheckerSession = tsm.newSpellCheckerSession(null, locale, listener, true)
-                session.getSuggestions(arrayOf(TextInfo(w)), 3, 1)
+                val session = tsm.newSpellCheckerSession(null, locale, listener, true)
+                session?.getSuggestions(arrayOf(TextInfo(w)), 3, true)
             }
             if (sug.isNotEmpty()) out.add(SpellSuggestion(w, sug))
         }
