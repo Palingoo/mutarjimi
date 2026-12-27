@@ -24,11 +24,10 @@ val MODELS = listOf(
         sizeText = "~٧٠٠ ميجا"
     ),
     ModelSpec(
-        id = "gemma270",
-        label = "Gemma 3 270M",
-        url = "https://huggingface.co/litert-community/gemma-3-270m-it/resolve/main/gemma3-270m-it-q8.task",
-        sizeText = "~٣٠٠ ميجا",
-        needsToken = true
+        id = "smol135",
+        label = "SmolLM 135M",
+        url = "https://huggingface.co/litert-community/SmolLM-135M-Instruct/resolve/main/SmolLM-135M-Instruct_multi-prefill-seq_q8_ekv1280.task",
+        sizeText = "~١٥٠ ميجا"
     )
 )
 
