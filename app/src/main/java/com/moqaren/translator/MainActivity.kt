@@ -77,6 +77,9 @@ fun TranslateTab(initialText: String) {
     var history by remember { mutableStateOf(store.load()) }
     var busy by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var spellSuggestions by remember { mutableStateOf(listOf<SpellSuggestion>()) }
+    var spellDiag by remember { mutableStateOf("") }
+    var spellBusy by remember { mutableStateOf(false) }
     val langs = listOf("auto", "ar", "en", "fr", "es", "de", "tr", "ur", "id", "ru", "zh")
 
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -110,9 +113,27 @@ fun TranslateTab(initialText: String) {
                 busy = false
             }
         }, enabled = input.isNotBlank() && !busy) { Text("ترجم") }
+        OutlinedButton(onClick = {
+            scope.launch {
+                spellBusy = true
+                spellSuggestions = SpellChecker.check(ctx, input)
+                spellDiag = if (spellSuggestions.isEmpty()) "ما لقيت أخطاء" else ""
+                spellBusy = false
+            }
+        }, enabled = input.isNotBlank() && !spellBusy) { Text("تدقيق") }
     }
 
-    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF22D3EE))
+    if (busy || spellBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF22D3EE))
+
+    if (spellDiag.isNotEmpty()) Text(spellDiag, color = Color(0xFF67E8F9), fontSize = 13.sp)
+    spellSuggestions.forEach { s ->
+        Card(Modifier.fillMaxWidth().padding(vertical = 3.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111A2E))) {
+            Column(Modifier.padding(10.dp)) {
+                Text(s.word, color = Color(0xFFF87171), fontWeight = FontWeight.Bold)
+                Text("بدائل: " + s.suggestions.joinToString("، "), color = Color(0xFFE2E8F0))
+            }
+        }
+    }
 
     OutlinedTextField(
         value = output, onValueChange = {},
@@ -140,52 +161,6 @@ fun TranslateTab(initialText: String) {
                 Text(h.second, color = Color(0xFF94A3B8), fontSize = 13.sp)
             }
             HorizontalDivider(color = Color(0xFF1E293B))
-        }
-    }
-
-    Spacer(Modifier.height(16.dp))
-    HorizontalDivider(color = Color(0xFF1E293B))
-    Spacer(Modifier.height(10.dp))
-    SpellSection(pending = output, fallback = input)
-}
-
-@Composable
-fun SpellSection(pending: String, fallback: String) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var checkText by remember { mutableStateOf("") }
-    var suggestions by remember { mutableStateOf(listOf<SpellSuggestion>()) }
-    var diag by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("التدقيق الإملائي", color = Color(0xFF67E8F9), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        TextButton(onClick = { checkText = if (pending.isNotBlank()) pending else fallback }) { Text("من الترجمة", color = Color(0xFFA78BFA), fontSize = 12.sp) }
-    }
-    OutlinedTextField(
-        value = checkText, onValueChange = { checkText = it },
-        modifier = Modifier.fillMaxWidth().height(110.dp),
-        placeholder = { Text("النص اللي تبغى تدققه (عربي أو إنجليزي)…", color = Color(0xFF64748B)) },
-        colors = fieldColors()
-    )
-    Row {
-        Button(onClick = {
-            scope.launch {
-                busy = true
-                suggestions = SpellChecker.check(ctx, checkText)
-                diag = if (suggestions.isEmpty()) "ما لقيت أخطاء" else ""
-                busy = false
-            }
-        }, enabled = checkText.isNotBlank() && !busy) { Text("تدقيق") }
-    }
-    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF22D3EE))
-    if (diag.isNotEmpty()) Text(diag, color = Color(0xFF67E8F9), fontSize = 12.sp)
-    suggestions.forEach { s ->
-        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111A2E))) {
-            Column(Modifier.padding(10.dp)) {
-                Text(s.word, color = Color(0xFFF87171), fontWeight = FontWeight.Bold)
-                Text("بدائل: " + s.suggestions.joinToString("، "), color = Color(0xFFE2E8F0))
-            }
         }
     }
 }
