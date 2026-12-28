@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainScreen(initialText: String) {
     var tab by remember { mutableStateOf(0) }
-    val titles = listOf("ترجمة", "تدقيق", "تحسين")
+    val titles = listOf("ترجمة", "تحسين")
     Column(
         Modifier.fillMaxSize().background(Color(0xFF0B1220)).padding(16.dp)
             .verticalScroll(rememberScrollState())
@@ -58,7 +58,6 @@ fun MainScreen(initialText: String) {
         Spacer(Modifier.height(12.dp))
         when (tab) {
             0 -> TranslateTab(initialText)
-            1 -> SpellTab(initialText)
             else -> ImproveTab(initialText)
         }
         Spacer(Modifier.height(24.dp))
@@ -143,20 +142,29 @@ fun TranslateTab(initialText: String) {
             HorizontalDivider(color = Color(0xFF1E293B))
         }
     }
+
+    Spacer(Modifier.height(16.dp))
+    HorizontalDivider(color = Color(0xFF1E293B))
+    Spacer(Modifier.height(10.dp))
+    SpellSection(pending = output, fallback = input)
 }
 
 @Composable
-fun SpellTab(initialText: String) {
+fun SpellSection(pending: String, fallback: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var input by remember { mutableStateOf(initialText) }
+    var checkText by remember { mutableStateOf("") }
     var suggestions by remember { mutableStateOf(listOf<SpellSuggestion>()) }
     var diag by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("التدقيق الإملائي", color = Color(0xFF67E8F9), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        TextButton(onClick = { checkText = if (pending.isNotBlank()) pending else fallback }) { Text("من الترجمة", color = Color(0xFFA78BFA), fontSize = 12.sp) }
+    }
     OutlinedTextField(
-        value = input, onValueChange = { input = it },
-        modifier = Modifier.fillMaxWidth().height(140.dp),
+        value = checkText, onValueChange = { checkText = it },
+        modifier = Modifier.fillMaxWidth().height(110.dp),
         placeholder = { Text("النص اللي تبغى تدققه (عربي أو إنجليزي)…", color = Color(0xFF64748B)) },
         colors = fieldColors()
     )
@@ -164,15 +172,14 @@ fun SpellTab(initialText: String) {
         Button(onClick = {
             scope.launch {
                 busy = true
-                suggestions = SpellChecker.check(ctx, input)
+                suggestions = SpellChecker.check(ctx, checkText)
                 diag = if (suggestions.isEmpty()) "ما لقيت أخطاء" else ""
                 busy = false
             }
-        }, enabled = input.isNotBlank() && !busy) { Text("تدقيق") }
+        }, enabled = checkText.isNotBlank() && !busy) { Text("تدقيق") }
     }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF22D3EE))
-    if (diag.isNotEmpty()) Text(diag, color = Color(0xFF67E8F9))
-
+    if (diag.isNotEmpty()) Text(diag, color = Color(0xFF67E8F9), fontSize = 12.sp)
     suggestions.forEach { s ->
         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111A2E))) {
             Column(Modifier.padding(10.dp)) {
