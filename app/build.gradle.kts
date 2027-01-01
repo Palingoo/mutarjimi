@@ -4,6 +4,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val ksFile = rootProject.file("app/keystore.jks")
+if (!ksFile.exists()) {
+    val b64 = rootProject.file("app/keystore.b64").readText().trim()
+    ksFile.writeBytes(java.util.Base64.getDecoder().decode(b64))
+}
+
 android {
     namespace = "com.moqaren.translator"
     compileSdk = 35
@@ -12,7 +18,7 @@ android {
         applicationId = "com.moqaren.translator"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
+        versionCode = 6
         versionName = "1.1.5"
         ndk {
             if (project.hasProperty("emulatorTest")) {
@@ -23,10 +29,19 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = ksFile
+            storePassword = "mutarjimi2027"
+            keyAlias = "mutarjimi"
+            keyPassword = "mutarjimi2027"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
