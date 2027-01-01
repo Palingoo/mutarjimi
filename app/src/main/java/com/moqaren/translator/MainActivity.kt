@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.CompositionLocalProvider
 
+const val APP_VERSION = "1.1.5"
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,13 +45,21 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MainScreen(initialText: String) {
+    val ctx = LocalContext.current
     var tab by remember { mutableStateOf(0) }
     val titles = listOf("ترجمة", "تحسين")
     Column(
         Modifier.fillMaxSize().background(Color(0xFF0B1220)).padding(16.dp)
             .verticalScroll(rememberScrollState())
     ) {
-        Text("مترجمي", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFF67E8F9))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("مترجمي", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFF67E8F9))
+            Spacer(Modifier.width(8.dp))
+            Text("!", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFFA78BFA),
+                modifier = Modifier.clickable {
+                    Toast.makeText(ctx, "مترجمي \u2014 الإصدار $APP_VERSION", Toast.LENGTH_LONG).show()
+                })
+        }
         Spacer(Modifier.height(8.dp))
         TabRow(selectedTabIndex = tab, containerColor = Color(0xFF111A2E), contentColor = Color(0xFF22D3EE)) {
             titles.forEachIndexed { i, t ->
@@ -77,8 +88,7 @@ fun TranslateTab(initialText: String) {
     var history by remember { mutableStateOf(store.load()) }
     var busy by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
-    var spellSuggestions by remember { mutableStateOf(listOf<SpellSuggestion>()) }
-    var spellDiag by remember { mutableStateOf("") }
+    var spellOut by remember { mutableStateOf("") }
     var spellBusy by remember { mutableStateOf(false) }
     val langs = listOf("auto", "ar", "en", "fr", "es", "de", "tr", "ur", "id", "ru", "zh")
 
@@ -116,24 +126,15 @@ fun TranslateTab(initialText: String) {
         OutlinedButton(onClick = {
             scope.launch {
                 spellBusy = true
-                spellSuggestions = SpellChecker.check(ctx, input)
-                spellDiag = if (spellSuggestions.isEmpty()) "ما لقيت أخطاء" else ""
+                val suggestions = SpellChecker.check(ctx, input)
+                spellOut = if (suggestions.isEmpty()) "ما لقيت أخطاء"
+                    else suggestions.joinToString("\n") { s -> s.word + " \u2190 " + s.suggestions.joinToString("، ") }
                 spellBusy = false
             }
         }, enabled = input.isNotBlank() && !spellBusy) { Text("تدقيق") }
     }
 
     if (busy || spellBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF22D3EE))
-
-    if (spellDiag.isNotEmpty()) Text(spellDiag, color = Color(0xFF67E8F9), fontSize = 13.sp)
-    spellSuggestions.forEach { s ->
-        Card(Modifier.fillMaxWidth().padding(vertical = 3.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111A2E))) {
-            Column(Modifier.padding(10.dp)) {
-                Text(s.word, color = Color(0xFFF87171), fontWeight = FontWeight.Bold)
-                Text("بدائل: " + s.suggestions.joinToString("، "), color = Color(0xFFE2E8F0))
-            }
-        }
-    }
 
     OutlinedTextField(
         value = output, onValueChange = {},
@@ -148,6 +149,14 @@ fun TranslateTab(initialText: String) {
         IconButton(onClick = { shareText(ctx, output) }) { Icon(Icons.Filled.Share, "مشاركة", tint = Color(0xFFA78BFA)) }
         IconButton(onClick = { showHistory = true }) { Icon(Icons.Filled.History, "السجل", tint = Color(0xFFA78BFA)) }
     }
+
+    OutlinedTextField(
+        value = spellOut, onValueChange = {},
+        modifier = Modifier.fillMaxWidth().height(130.dp),
+        readOnly = true,
+        placeholder = { Text("نتيجة التدقيق الإملائي…", color = Color(0xFF64748B)) },
+        colors = fieldColors()
+    )
 
     if (showHistory) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -247,13 +256,6 @@ fun ImproveTab(initialText: String) {
                                 progressId = ""
                             }
                         }, enabled = progress < 0) { Text("تحميل") }
-                    }
-                }
-                if (spec.needsToken && !isReady) {
-                    if (showToken) {
-                        OutlinedTextField(value = token, onValueChange = { token = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("توكن Hugging Face (hf_…)", color = Color(0xFF64748B)) }, colors = fieldColors(), singleLine = true)
-                    } else {
-                        TextButton(onClick = { showToken = true }) { Text("إدخال توكن Hugging Face", color = Color(0xFFA78BFA), fontSize = 12.sp) }
                     }
                 }
                 if (progressId == spec.id && progress >= 0) {
