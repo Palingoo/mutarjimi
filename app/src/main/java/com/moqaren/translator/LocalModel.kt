@@ -104,8 +104,6 @@ class LocalModel(private val ctx: Context) {
                 LlmInference.LlmInferenceOptions.builder()
                     .setModelPath(file(id).absolutePath)
                     .setMaxTokens(256)
-                    .setTemperature(0.3f)
-                    .setTopK(20)
                     .setPreferredBackend(LlmInference.Backend.CPU)
                     .build()
             ).also { engine = it; loadedId = id }
@@ -120,19 +118,14 @@ class LocalModel(private val ctx: Context) {
 
     private fun cleanOutput(raw: String, original: String): String {
         var s = raw
-        // drop prompt echo or template markers
         val marker = "<|im_start|>assistant"
         if (s.contains(marker)) s = s.substringAfter(marker).trim()
         s = s.replace("<|im_end|>", "").replace("<|im_start|>", "").trim()
-        // drop leading labels
         for (prefix in listOf("Improved:", "Corrected:", "Output:", "النص المصحح:", "المصحح:")) {
             if (s.startsWith(prefix)) s = s.removePrefix(prefix).trim()
         }
-        // keep first line only
         if (s.contains("\n")) s = s.substringBefore("\n").trim()
-        // strip surrounding quotes
         if (s.length > 1 && ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("«") && s.endsWith("»")))) s = s.substring(1, s.length - 1).trim()
-        // if it merely repeats the input, fall back to rule-based improvement
         val norm = { x: String -> x.replace(Regex("[\\s\\p{Punct}\\u060C\\u061B\\u061F]+"), " ").trim().lowercase() }
         if (s.isBlank() || norm(s) == norm(original)) return Improver.improve(original, if (original.any { it in '\u0600'..'\u06FF' }) "ar" else "en")
         return s
