@@ -33,19 +33,21 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -partition-size 6144
           script: |
             mkdir -p shots
             adb wait-for-device
             adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || true
-            sleep 5
+            sleep 8
             APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
-            echo "APK=$APK"
-            adb install -r "$APK" || true
-            adb shell pm list packages | grep moqaren || true
+            echo "APK=$APK" | tee install.txt
+            ls -lh "$APK" | tee -a install.txt
+            adb shell df /data >> install.txt 2>&1 || true
+            adb install -r --no-streaming "$APK" >> install.txt 2>&1 || adb install -r "$APK" >> install.txt 2>&1 || true
+            adb shell pm list packages | grep moqaren >> install.txt 2>&1 || true
             adb logcat -c || true
-            adb shell am start -W -n com.moqaren.translator/.MainActivity || true
-            sleep 10
+            adb shell am start -W -n com.moqaren.translator/.MainActivity >> install.txt 2>&1 || true
+            sleep 12
             adb exec-out screencap -p > shots/01-main.png || true
             adb shell input tap 540 320 || true
             sleep 3
@@ -53,6 +55,7 @@ jobs:
             adb shell dumpsys activity activities > activities.txt || true
             adb logcat -d > logcat.txt || true
             grep -iE "FATAL|AndroidRuntime" logcat.txt | head -60 || true
+            cat install.txt || true
             ls -l shots || true
       - name: Upload screenshots and logs
         if: always()
@@ -63,4 +66,5 @@ jobs:
             shots
             logcat.txt
             activities.txt
+            install.txt
           if-no-files-found: warn
