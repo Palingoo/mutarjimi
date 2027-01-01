@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,7 +9,7 @@ plugins {
 val ksFile = rootProject.file("app/keystore.jks")
 if (!ksFile.exists()) {
     val b64 = rootProject.file("app/keystore.b64").readText().trim()
-    ksFile.writeBytes(java.util.Base64.getDecoder().decode(b64))
+    ksFile.writeBytes(Base64.getDecoder().decode(b64))
 }
 
 android {
