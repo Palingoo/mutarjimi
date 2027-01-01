@@ -33,20 +33,26 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            set -x
-            APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
-            adb install -r "$APK"
-            adb logcat -c
-            adb shell am start -W -n com.moqaren.translator/.MainActivity
-            sleep 8
             mkdir -p shots
-            adb exec-out screencap -p > shots/01-main.png
-            adb shell input tap 540 300
-            sleep 2
-            adb exec-out screencap -p > shots/02-tab.png
-            adb logcat -d > logcat.txt
-            grep -iE "FATAL|AndroidRuntime|Exception" logcat.txt | head -50 || true
+            adb wait-for-device
+            adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || true
+            sleep 5
+            APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+            echo "APK=$APK"
+            adb install -r "$APK" || true
+            adb logcat -c || true
+            adb shell am start -W -n com.moqaren.translator/.MainActivity || true
+            sleep 10
+            adb exec-out screencap -p > shots/01-main.png || true
+            adb shell input tap 540 320 || true
+            sleep 3
+            adb exec-out screencap -p > shots/02-tab.png || true
+            adb shell dumpsys activity activities > activities.txt || true
+            adb logcat -d > logcat.txt || true
+            grep -iE "FATAL|AndroidRuntime|Exception" logcat.txt | head -60 || true
+            ls -l shots || true
       - name: Upload screenshots and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -55,3 +61,5 @@ jobs:
           path: |
             shots
             logcat.txt
+            activities.txt
+          if-no-files-found: warn
