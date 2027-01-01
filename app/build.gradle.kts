@@ -15,7 +15,11 @@ android {
         versionCode = 5
         versionName = "1.1.5"
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (project.hasProperty("emulatorTest")) {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            } else {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
         }
     }
 

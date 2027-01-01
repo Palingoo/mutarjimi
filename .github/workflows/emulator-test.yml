@@ -18,8 +18,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Build debug APK for emulator
+        run: gradle assembleDebug -PemulatorTest
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-android.rules
@@ -42,6 +42,7 @@ jobs:
             APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
             echo "APK=$APK"
             adb install -r "$APK" || true
+            adb shell pm list packages | grep moqaren || true
             adb logcat -c || true
             adb shell am start -W -n com.moqaren.translator/.MainActivity || true
             sleep 10
@@ -51,7 +52,7 @@ jobs:
             adb exec-out screencap -p > shots/02-tab.png || true
             adb shell dumpsys activity activities > activities.txt || true
             adb logcat -d > logcat.txt || true
-            grep -iE "FATAL|AndroidRuntime|Exception" logcat.txt | head -60 || true
+            grep -iE "FATAL|AndroidRuntime" logcat.txt | head -60 || true
             ls -l shots || true
       - name: Upload screenshots and logs
         if: always()
