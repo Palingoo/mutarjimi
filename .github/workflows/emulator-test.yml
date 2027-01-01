@@ -1,0 +1,57 @@
+name: Emulator smoke test
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Build debug APK
+        run: gradle assembleDebug
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-android.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger
+          sudo chmod 666 /dev/kvm || true
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            set -x
+            APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+            adb install -r "$APK"
+            adb logcat -c
+            adb shell am start -W -n com.moqaren.translator/.MainActivity
+            sleep 8
+            mkdir -p shots
+            adb exec-out screencap -p > shots/01-main.png
+            adb shell input tap 540 300
+            sleep 2
+            adb exec-out screencap -p > shots/02-tab.png
+            adb logcat -d > logcat.txt
+            grep -iE "FATAL|AndroidRuntime|Exception" logcat.txt | head -50 || true
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-report
+          path: |
+            shots
+            logcat.txt
