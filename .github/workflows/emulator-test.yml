@@ -20,9 +20,9 @@ jobs:
           gradle-version: 8.9
       - name: Build debug APK for emulator
         run: gradle assembleDebug -PemulatorTest
-      - name: Find built APK
+      - name: Stage APK
         run: |
-          find . -name "*.apk" -type f | tee apk-list.txt
+          mkdir -p /tmp/apk && cp app/build/outputs/apk/debug/app-debug.apk /tmp/apk/mutarjimi-debug.apk && ls -lh /tmp/apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-android.rules
@@ -38,12 +38,14 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -partition-size 6144
           script: |
-            mkdir -p shots
+            mkdir -p /home/runner/work/mutarjimi/mutarjimi/shots
+            cd /home/runner/work/mutarjimi/mutarjimi
             adb wait-for-device
             adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || true
             sleep 8
-            APK=$(find . -name '*.apk' -type f | head -1)
+            APK=/tmp/apk/mutarjimi-debug.apk
             echo "APK=$APK" | tee install.txt
+            ls -lh "$APK" >> install.txt 2>&1 || true
             adb install -r --no-streaming "$APK" >> install.txt 2>&1 || adb install -r "$APK" >> install.txt 2>&1 || true
             adb shell pm list packages | grep moqaren >> install.txt 2>&1 || true
             adb logcat -c || true
@@ -57,6 +59,7 @@ jobs:
             adb logcat -d > logcat.txt || true
             grep -iE "FATAL|AndroidRuntime" logcat.txt | head -60 || true
             cat install.txt || true
+            ls -l shots || true
       - name: Upload screenshots and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -67,5 +70,4 @@ jobs:
             logcat.txt
             activities.txt
             install.txt
-            apk-list.txt
           if-no-files-found: warn
