@@ -30,7 +30,7 @@ object SpellChecker {
     }
 
     private suspend fun checkWord(ctx: Context, word: String, locale: Locale): List<String> =
-        suspendCancellableCoroutine { cont ->
+        suspendCancellableCoroutine<List<String>> { cont ->
             val tsm = ctx.getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE) as TextServicesManager
             val done = AtomicBoolean(false)
             val listener = object : SpellCheckerSession.SpellCheckerSessionListener {
@@ -44,13 +44,15 @@ object SpellChecker {
             val session = tsm.newSpellCheckerSession(null, locale, listener, true)
             if (session == null) {
                 if (done.compareAndSet(false, true)) cont.resume(emptyList())
-                return@suspendCancellableCoroutine
-            }
-            try {
-                session.getSentenceSuggestions(arrayOf(TextInfo(word)), 3)
-            } catch (e: Exception) {
-                try { session.getSuggestions(arrayOf(TextInfo(word)), 3, true) } catch (e2: Exception) {
-                    if (done.compareAndSet(false, true)) cont.resume(emptyList())
+            } else {
+                try {
+                    session.getSentenceSuggestions(arrayOf(TextInfo(word)), 3)
+                } catch (e: Exception) {
+                    try {
+                        session.getSuggestions(arrayOf(TextInfo(word)), 3, true)
+                    } catch (e2: Exception) {
+                        if (done.compareAndSet(false, true)) cont.resume(emptyList())
+                    }
                 }
             }
         }
