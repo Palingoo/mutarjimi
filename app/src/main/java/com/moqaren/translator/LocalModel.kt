@@ -88,6 +88,14 @@ class LocalModel(private val ctx: Context) {
         onProgress(100)
     }
 
+    private fun chatPrompt(instruction: String, text: String): String {
+        val system = if (instruction.startsWith("Improve"))
+            "You are a careful English copy editor. You only fix grammar, spelling and punctuation and make minimal edits. You reply with the corrected text only."
+        else
+            "أنت مدقق لغوي عربي دقيق. تصحح الإملاء والنحو والترقيم بأقل تعديل ممكن، وترد بالنص المصحح فقط."
+        return "<|im_start|>system\n$system<|im_end|>\n<|im_start|>user\n$instruction\n$text<|im_end|>\n<|im_start|>assistant\n"
+    }
+
     suspend fun improve(text: String, isArabic: Boolean, id: String): String = withContext(Dispatchers.IO) {
         val inf = if (loadedId == id && engine != null) engine!! else {
             engine?.close()
@@ -95,15 +103,38 @@ class LocalModel(private val ctx: Context) {
                 ctx,
                 LlmInference.LlmInferenceOptions.builder()
                     .setModelPath(file(id).absolutePath)
-                    .setMaxTokens(512)
+                    .setMaxTokens(256)
+                    .setTemperature(0.3f)
+                    .setTopK(20)
                     .setPreferredBackend(LlmInference.Backend.CPU)
                     .build()
             ).also { engine = it; loadedId = id }
         }
-        val prompt = if (isArabic)
-            "حسّن الجملة التالية: صحّح الإملاء والنحو والترقيم، وأعد الصياغة بوضوح. أخرج الجملة المحسّنة فقط بدون شرح:\n$text"
+        val instruction = if (isArabic)
+            "صحّح الإملاء والنحو والترقيم في هذا النص فقط ولا تغيّر معناه ولا تضف شيئاً. اكتب النص المصحح فقط:"
         else
-            "Improve the following sentence: fix spelling, grammar and punctuation, and rewrite clearly. Output only the improved sentence:\n$text"
-        inf.generateResponse(prompt).trim()
+            "Improve this English text: correct spelling, grammar and punctuation only, keep its meaning, do not add anything. Reply with the corrected text only:"
+        val raw = inf.generateResponse(chatPrompt(instruction, text)).trim()
+        cleanOutput(raw, text)
+    }
+
+    private fun cleanOutput(raw: String, original: String): String {
+        var s = raw
+        // drop prompt echo or template markers
+        val marker = "<|im_start|>assistant"
+        if (s.contains(marker)) s = s.substringAfter(marker).trim()
+        s = s.replace("<|im_end|>", "").replace("<|im_start|>", "").trim()
+        // drop leading labels
+        for (prefix in listOf("Improved:", "Corrected:", "Output:", "النص المصحح:", "المصحح:")) {
+            if (s.startsWith(prefix)) s = s.removePrefix(prefix).trim()
+        }
+        // keep first line only
+        if (s.contains("\n")) s = s.substringBefore("\n").trim()
+        // strip surrounding quotes
+        if (s.length > 1 && ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("«") && s.endsWith("»")))) s = s.substring(1, s.length - 1).trim()
+        // if it merely repeats the input, fall back to rule-based improvement
+        val norm = { x: String -> x.replace(Regex("[\\s\\p{Punct}\\u060C\\u061B\\u061F]+"), " ").trim().lowercase() }
+        if (s.isBlank() || norm(s) == norm(original)) return Improver.improve(original, if (original.any { it in '\u0600'..'\u06FF' }) "ar" else "en")
+        return s
     }
 }
