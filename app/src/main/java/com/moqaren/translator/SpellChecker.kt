@@ -24,7 +24,13 @@ object SpellChecker {
     private fun fromSentence(res: Array<out SentenceSuggestionsInfo>?): List<String> {
         val out = mutableListOf<String>()
         res?.forEach { s ->
-            for (i in 0 until s.suggestionsInfoCount) out.addAll(fromInfo(s.getSuggestionsInfoAt(i)))
+            var i = 0
+            while (i < 64) {
+                val info = try { s.getSuggestionsInfoAt(i) } catch (e: Exception) { null }
+                if (info == null) break
+                out.addAll(fromInfo(info))
+                i++
+            }
         }
         return out.distinct()
     }
